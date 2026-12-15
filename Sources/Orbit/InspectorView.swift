@@ -4,155 +4,196 @@ import SwiftUI
 struct InspectorView: View {
     @Environment(OrbitModel.self) private var model
     let todo: Todo
-    @State private var customValue = 30
-    @State private var customUnit = 1
-    @State private var showCustom = false
-    @State private var showDaily = false
+    @FocusState private var notesFocused: Bool
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                HStack {
-                    CheckCircle(todo: todo)
-                    Spacer()
+                HStack(alignment: .top, spacing: 10) {
+                    CheckCircle(todo: todo).padding(.top, 3)
+                    TextField("Title", text: binding(\.title), axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Theme.primaryText)
                     Button { model.selection = nil } label: {
-                        Image(systemName: "xmark").foregroundStyle(Theme.secondaryText)
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(Theme.secondaryText)
+                            .frame(width: 24, height: 24)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.circle)
                     .keyboardShortcut(.cancelAction)
+                    .help("Close (Esc)")
+                    .accessibilityLabel("Close details")
                 }
-
-                TextField("Title", text: binding(\.title), axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Theme.primaryText)
 
                 section("Notes") {
-                    TextField("Add notes", text: binding(\.notes), axis: .vertical)
+                    TextField("Notes", text: binding(\.notes), prompt: Text(""), axis: .vertical)
                         .textFieldStyle(.plain)
+                        .placeholder("Add notes", visible: todo.notes.isEmpty)
                         .font(.system(size: 13))
+                        .lineSpacing(2)
                         .lineLimit(3...12)
+                        .focused($notesFocused)
                         .padding(10)
-                        .background(RoundedRectangle(cornerRadius: Theme.radiusLarge).fill(Theme.card))
-                        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLarge).strokeBorder(Theme.border))
+                        .background(RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous).fill(Theme.card))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous)
+                            .strokeBorder(notesFocused ? Theme.primary : Theme.border, lineWidth: notesFocused ? 1.5 : 1))
                 }
 
-                section("Due") { dueEditor }
-                section("Remind me") { reminderEditor }
+                section("Due") { DuePicker(todo: todo) }
+                section("Remind me") { ReminderPicker(todo: todo) }
 
-                Button(role: .destructive) {
-                    model.selection = nil
-                    model.delete(todo.id)
-                } label: {
-                    Label("Delete to-do", systemImage: "trash")
-                        .font(.system(size: 12))
+                Button(role: .destructive) { model.delete(todo.id) } label: {
+                    Label("Delete", systemImage: "trash")
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Theme.error)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.capsule)
+                .padding(.leading, -10)
             }
             .padding(20)
+            .padding(.top, 12)
         }
         .background(Theme.mainSurface)
         .id(todo.id)
+        .onDisappear { model.saveText() }
     }
 
     private func binding(_ keyPath: WritableKeyPath<Todo, String>) -> Binding<String> {
-        Binding(get: { todo[keyPath: keyPath] }, set: { value in model.update(todo.id) { $0[keyPath: keyPath] = value } })
+        Binding(get: { todo[keyPath: keyPath] }, set: { model.editText(todo.id, keyPath, $0) })
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased())
-                .font(.system(size: 10, weight: .semibold))
-                .tracking(0.8)
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.secondaryText)
             content()
         }
     }
+}
 
-    private var dueEditor: some View {
-        DuePicker(todo: todo)
+/// Off / Every / Daily first, then only the choices that belong to the pick.
+struct ReminderPicker: View {
+    private enum Mode: String, CaseIterable { case off, every, daily }
+
+    @Environment(OrbitModel.self) private var model
+    let todo: Todo
+    @State private var showTimes = false
+    @State private var showCustom = false
+
+    private static let defaultMinutes = 60
+
+    private var mode: Binding<Mode> {
+        Binding(get: {
+            if todo.reminderTime != nil { .daily } else { todo.reminderMinutes != nil ? .every : .off }
+        }, set: { mode in
+            switch mode {
+            case .off: model.update(todo.id) { $0.stopReminding() }
+            case .every where todo.reminderMinutes == nil: model.update(todo.id) { $0.setReminder(every: Self.defaultMinutes) }
+            case .daily where todo.reminderTime == nil: model.update(todo.id) { $0.setReminder(dailyAt: Reminder.defaultDailyTime) }
+            default: break
+            }
+        })
     }
 
-    private var reminderEditor: some View {
-        let current = todo.reminderMinutes
-        let isCustom = current.map { !Reminder.presets.contains($0) } ?? false
-        return VStack(alignment: .leading, spacing: 10) {
-            FlowRow {
-                pill("Off", selected: !todo.hasReminder) {
-                    model.update(todo.id) { $0.stopReminding() }
-                    showDaily = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Segmented(options: Mode.allCases, selection: mode, fills: true, name: \.rawValue.capitalized) { Text($0.rawValue.capitalized) }
+
+            if let minutes = todo.reminderMinutes {
+                let isCustom = !Reminder.presets.contains(minutes)
+                FlowRow {
+                    ForEach(Reminder.presets, id: \.self) { preset in
+                        Pill(title: Reminder.duration(preset), selected: minutes == preset) { set(every: preset) }
+                    }
+                    Pill(title: isCustom ? Reminder.duration(minutes) : "Custom", selected: isCustom) { showCustom = true }
+                        .popover(isPresented: $showCustom, arrowEdge: .bottom) {
+                            CustomInterval(minutes: minutes) { set(every: $0) }
+                        }
                 }
-                ForEach(Reminder.presets, id: \.self) { minutes in
-                    pill(Reminder.duration(minutes), selected: current == minutes) { setReminder(minutes) }
-                }
-                pill(isCustom ? Reminder.duration(current ?? 0) : "Custom", selected: isCustom || showCustom) {
-                    withAnimation { showCustom.toggle() }
-                }
-                pill(todo.reminderTime.map { "Daily \(Reminder.clock($0))" } ?? "Daily", selected: todo.reminderTime != nil) {
-                    if todo.reminderTime == nil { model.update(todo.id) { $0.setReminder(dailyAt: Reminder.defaultDailyTime) } }
-                    withAnimation { showDaily.toggle() }
-                }
+                .transition(.opacity)
             }
-            if showDaily, todo.reminderTime != nil {
-                DatePicker("At", selection: dailyTime, displayedComponents: .hourAndMinute)
+
+            if let time = todo.reminderTime {
+                PopoverTrigger(icon: "alarm", text: date(at: time).formatted(date: .omitted, time: .shortened)) { showTimes = true }
+                    .popover(isPresented: $showTimes, arrowEdge: .bottom) {
+                        TimeList(day: model.now, selected: date(at: time), removable: false) { picked in
+                            showTimes = false
+                            guard let picked else { return }
+                            let parts = Calendar.current.dateComponents([.hour, .minute], from: picked)
+                            model.update(todo.id) { $0.setReminder(dailyAt: (parts.hour ?? 0) * 60 + (parts.minute ?? 0)) }
+                        }
+                    }
+                    .transition(.opacity)
+            }
+
+            if todo.hasReminder, !todo.done {
+                Text("Comes back until it's done.")
                     .font(.system(size: 12))
-                    .frame(width: 160)
-            }
-            if showCustom {
-                HStack(spacing: 8) {
-                    Text("Every")
-                    TextField("", value: $customValue, format: .number)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 56)
-                    Picker("", selection: $customUnit) {
-                        Text("min").tag(1)
-                        Text("hr").tag(60)
-                    }
-                    .labelsHidden()
-                    .frame(width: 70)
-                    Button("Set") {
-                        setReminder(max(Reminder.minimumMinutes, customValue * customUnit))
-                        showCustom = false
-                    }
-                }
-                .font(.system(size: 12))
-            }
-            if let label = todo.reminderTime.map(Reminder.dailyLabel) ?? current.map(Reminder.label), !todo.done {
-                Label("Orbits back \(label) until done", systemImage: "bell.badge")
-                    .font(.system(size: 11))
                     .foregroundStyle(Theme.secondaryText)
             }
         }
     }
 
-    private func setReminder(_ minutes: Int?) {
+    private func set(every minutes: Int) {
+        showCustom = false
         model.update(todo.id) { $0.setReminder(every: minutes) }
-        showDaily = false
     }
 
-    private var dailyTime: Binding<Date> {
-        Binding(
-            get: {
-                let time = todo.reminderTime ?? Reminder.defaultDailyTime
-                return Calendar.current.date(bySettingHour: time / 60, minute: time % 60, second: 0, of: Date()) ?? Date()
-            },
-            set: { date in
-                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-                model.update(todo.id) { $0.setReminder(dailyAt: (parts.hour ?? 0) * 60 + (parts.minute ?? 0)) }
-            })
+    private func date(at minuteOfDay: Int) -> Date { Reminder.date(at: minuteOfDay, on: model.now) }
+}
+
+private struct CustomInterval: View {
+    private enum Unit: Int, CaseIterable {
+        case minutes = 1, hours = 60
+        var name: String { self == .minutes ? "min" : "hr" }
     }
 
-    private func pill(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(selected ? Theme.onPrimary : Theme.primaryText)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(selected ? Theme.primary : Theme.surfaceBase))
+    let onSet: (Int) -> Void
+    @State private var text: String
+    @State private var unit: Unit
+    @FocusState private var focused: Bool
+
+    init(minutes: Int, onSet: @escaping (Int) -> Void) {
+        self.onSet = onSet
+        let unit: Unit = minutes.isMultiple(of: 60) ? .hours : .minutes
+        _unit = State(initialValue: unit)
+        _text = State(initialValue: "\(minutes / unit.rawValue)")
+    }
+
+    private var minutes: Int? {
+        guard let value = Int(text), (1...999).contains(value) else { return nil }
+        return value * unit.rawValue
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Every").font(.system(size: 13)).foregroundStyle(Theme.primaryText)
+            TextField("Interval", text: $text)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13, weight: .medium).monospacedDigit())
+                .multilineTextAlignment(.center)
+                .focused($focused)
+                .frame(width: 40, height: 28)
+                .background(RoundedRectangle(cornerRadius: Theme.radiusMedium, style: .continuous)
+                    .strokeBorder(minutes == nil ? Theme.error : (focused ? Theme.primary : Theme.border), lineWidth: focused ? 1.5 : 1))
+                .onSubmit(commit)
+            Segmented(options: Unit.allCases, selection: $unit, name: \.name) { Text($0.name).fixedSize().padding(.horizontal, 8) }
+            Pill(title: "Set", selected: true, action: commit)
+                .disabled(minutes == nil)
+                .opacity(minutes == nil ? 0.4 : 1)
         }
-        .buttonStyle(.plain)
+        .padding(14)
+        .popoverSurface()
+        .onAppear { focused = true }
+    }
+
+    private func commit() {
+        if let minutes { onSet(minutes) }
     }
 }
 

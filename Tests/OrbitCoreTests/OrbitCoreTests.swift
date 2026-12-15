@@ -120,4 +120,41 @@ final class OrbitCoreTests: XCTestCase {
         XCTAssertThrowsError(try MCPTools.call("update_todo", ["id": id, "reminder_time": "25:00"], store: store))
         XCTAssertThrowsError(try MCPTools.call("add_todo", ["title": "x", "reminder_time": "10:00", "reminder_minutes": 60], store: store))
     }
+
+    func testTimeBucketBoundaries() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let now = try XCTUnwrap(DueDate.parse("2026-12-15T12:00", calendar: calendar)).date
+
+        func bucket(_ due: String?) throws -> TimeBucket {
+            var todo = Todo(title: "t")
+            if let due {
+                let parsed = try XCTUnwrap(DueDate.parse(due, calendar: calendar))
+                todo.setDue(parsed.date, hasTime: parsed.hasTime, calendar: calendar)
+            }
+            return TimeBucket(todo, now: now, calendar: calendar)
+        }
+
+        XCTAssertEqual(try bucket("2026-12-14"), .overdue)
+        XCTAssertEqual(try bucket("2026-12-15T11:59"), .overdue)
+        XCTAssertEqual(try bucket("2026-12-15"), .today)
+        XCTAssertEqual(try bucket("2026-12-15T23:30"), .today)
+        XCTAssertEqual(try bucket("2026-12-16T00:00"), .tomorrow)
+        XCTAssertEqual(try bucket("2026-12-22"), .week)
+        XCTAssertEqual(try bucket("2026-12-23"), .later)
+        XCTAssertEqual(try bucket(nil), .anytime)
+    }
+
+    func testSplitOrdersGroupsAndKeepsItemOrder() {
+        let todos = [Todo(title: "b"), Todo(title: "a", done: true), Todo(title: "c")]
+        let groups = TodoGroup.split(todos, by: { $0.done ? 0 : 1 }, title: { $0 == 0 ? "Done" : "Open" })
+        XCTAssertEqual(groups.map(\.title), ["Done", "Open"])
+        XCTAssertEqual(groups.map { $0.items.map(\.title) }, [["a"], ["b", "c"]])
+    }
+
+    func testParseTypedTime() {
+        let cases: [(String, Int?)] = [("14:45", 885), ("9", 540), ("9pm", 1260), ("9:30 am", 570), ("12am", 0), ("12:15 p.m.", 735),
+                                       ("13pm", nil), ("0am", nil), ("25:00", nil), ("noon", nil), ("", nil)]
+        for (text, minutes) in cases { XCTAssertEqual(Reminder.parseTypedTime(text), minutes, text) }
+    }
 }

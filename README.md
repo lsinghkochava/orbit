@@ -20,16 +20,19 @@ Most to-do apps remind you once. Orbit's reminders *orbit back*: pick an interva
 ## Features
 
 - **List or cards.** Switch layouts from the toolbar; the choice is remembered.
-- **Smart lists.** Inbox, Today (due today or overdue), Upcoming, Orbiting (has a reminder) and Done, each with a live count.
+- **Smart lists.** Inbox, Today (due today or overdue), Upcoming (due after today), Orbiting (has a reminder) and Done, each with a live count.
+- **Sorted by urgency.** Lists are split into sections, with overdue to-dos first.
+- **Easy to take back.** Deleting shows an Undo button, and <kbd>⌘Z</kbd> reverses a delete or a check-off.
 - **Due dates with an optional time.** Date-only by default; add a time when it matters. Overdue items turn red, today's turn amber, and the Dock badge shows how many are overdue.
 - **Repeating reminders.** Every 15 min, 1 hr, 2 hr, 4 hr or any custom interval, or daily at a fixed time (say 10:00), until the to-do is done. Each notification has **Mark done** and **Stop reminding** actions.
 - **Due alerts.** A one-off notification at the due time, or at 9:00 on the day for date-only to-dos.
 - **Works while closed.** Reminders and alerts are scheduled with macOS, so they fire even when Orbit isn't running. Orbit opens at login by default (toggle in the Orbit menu).
 - **Light, dark or system** appearance, with a starfield backdrop and small, purposeful animations.
-- **Keyboard friendly.** <kbd>⌘N</kbd> focuses the add field, <kbd>Return</kbd> adds, <kbd>Delete</kbd> removes the selected to-do, <kbd>Esc</kbd> closes the detail panel.
+- **Keyboard friendly.** <kbd>⌘N</kbd> focuses the add field and <kbd>Return</kbd> adds. Arrow keys move through the list, <kbd>Space</kbd> checks off, <kbd>Delete</kbd> removes, <kbd>Esc</kbd> closes the detail panel. <kbd>⌘1</kbd>–<kbd>⌘5</kbd> switch lists and <kbd>⇧⌘L</kbd> switches list and cards.
+- **Accessible.** Follows Reduce Motion, Reduce Transparency and Increase Contrast.
 
 <p align="center">
-  <img src="docs/screenshot-light.png" width="820" alt="Orbit in light mode, list layout">
+  <img src="docs/screenshot-light.png" width="820" alt="Orbit in light mode, list layout with the detail panel open">
 </p>
 
 ## MCP server

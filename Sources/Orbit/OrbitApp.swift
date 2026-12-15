@@ -6,6 +6,8 @@ import SwiftUI
 struct OrbitApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = OrbitModel()
+    @AppStorage("list") private var list: SmartList = .inbox
+    @AppStorage("layout") private var layout: ViewMode = .list
 
     /// A force-quit can save "no windows" as the restored state; a todo app should always open its window.
     init() {
@@ -28,6 +30,15 @@ struct OrbitApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("New To-do") { NotificationCenter.default.post(name: .orbitFocusQuickAdd, object: nil) }
                     .keyboardShortcut("n")
+            }
+            CommandMenu("Go") {
+                ForEach(Array(SmartList.allCases.enumerated()), id: \.element) { index, item in
+                    Button(item.title) { list = item }
+                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+                }
+                Divider()
+                Button(layout == .list ? "Show as Cards" : "Show as List") { layout = layout == .list ? .cards : .list }
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
             }
         }
     }

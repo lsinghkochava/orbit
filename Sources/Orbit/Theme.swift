@@ -2,9 +2,13 @@ import SwiftUI
 
 /// Korus design tokens, ported from skwad-next's Theme.swift so Orbit looks like a sibling app.
 enum Theme {
-    private static func dynamic(light: String, dark: String, lightAlpha: CGFloat = 1, darkAlpha: CGFloat = 1) -> Color {
+    private static func dynamic(light: String, dark: String, lightAlpha: CGFloat = 1, darkAlpha: CGFloat = 1,
+                                contrast: (light: String, dark: String)? = nil) -> Color {
         Color(nsColor: NSColor(name: nil, dynamicProvider: { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .vibrantDark]) != nil
+            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua, .vibrantLight, .vibrantDark]).map { [.darkAqua, .vibrantDark].contains($0) } ?? false
+            if let contrast, NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
+                return NSColor(Color(hex: isDark ? contrast.dark : contrast.light))
+            }
             return NSColor(Color(hex: isDark ? dark : light)).withAlphaComponent(isDark ? darkAlpha : lightAlpha)
         }))
     }
@@ -22,8 +26,8 @@ enum Theme {
     static let surfaceBase = dynamic(light: "#E9EEF6", dark: "#282A2C")
 
     static let primaryText = dynamic(light: "#1F1F1F", dark: "#E3E3E3")
-    static let secondaryText = dynamic(light: "#4A4E54", dark: "#B9BCC0")
-    static let border = dynamic(light: "#D3D9E1", dark: "#36393D")
+    static let secondaryText = dynamic(light: "#4A4E54", dark: "#B9BCC0", contrast: ("#2A2D31", "#E3E3E3"))
+    static let border = dynamic(light: "#D3D9E1", dark: "#36393D", contrast: ("#5C6066", "#9AA3AE"))
     static let borderStrong = dynamic(light: "#9AA3AE", dark: "#5C6066")
 
     /// The main pane and the cards on it: tinted surface + white cards in light, near-black + lifted grey in dark.
@@ -32,9 +36,13 @@ enum Theme {
 
     static let backdropBase = dynamic(light: "#F8FAFD", dark: "#060708", lightAlpha: 0.65, darkAlpha: 0.97)
     static let backdropGlow = dynamic(light: "#8AB4F8", dark: "#1D2E80", lightAlpha: 0.85, darkAlpha: 0.95)
-    static let starColor = dynamic(light: "#4285F4", dark: "#FFFFFF", lightAlpha: 0.35, darkAlpha: 0.9)
+    static let starColor = dynamic(light: "#FFFFFF", dark: "#FFFFFF", lightAlpha: 0, darkAlpha: 0.9)
 
-    static let selectionBackground = dynamic(light: "#1F1F1F", dark: "#282A2C", lightAlpha: 0.08)
+    static let selectionBackground = dynamic(light: "#1F1F1F", dark: "#FFFFFF", lightAlpha: 0.08, darkAlpha: 0.1)
+    static let hover = dynamic(light: "#1F1F1F", dark: "#FFFFFF", lightAlpha: 0.04, darkAlpha: 0.05)
+    /// Sunken control background and the raised thumb on it.
+    static let track = dynamic(light: "#1F1F1F", dark: "#FFFFFF", lightAlpha: 0.06, darkAlpha: 0.08)
+    static let thumb = dynamic(light: "#FFFFFF", dark: "#4A4D52")
 
     static let radiusSmall: CGFloat = 4
     static let radiusMedium: CGFloat = 6
@@ -54,25 +62,28 @@ extension Color {
 struct GlassBackdrop: View {
     /// Horizontal glow center in points from the leading edge; nil centers it on the window.
     var glowCenterX: CGFloat?
+    /// Stars past this x are hidden under the main surface, so they are never drawn.
+    var starWidth: CGFloat?
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                BehindWindowBlur()
+                if reduceTransparency { Theme.mainSurface } else { BehindWindowBlur() }
                 Theme.backdropBase
                 EllipticalGradient(colors: [Theme.backdropGlow, Theme.backdropGlow.opacity(0.35), .clear],
                                    center: UnitPoint(x: glowCenterX.map { $0 / max(geo.size.width, 1) } ?? 0.55, y: 0.55),
                                    startRadiusFraction: 0, endRadiusFraction: 0.7)
-                StarField()
+                StarField(drawnWidth: starWidth)
             }
         }
         .ignoresSafeArea()
     }
 }
 
-/// Seeded stars (stable across launches) that twinkle; static when Reduce Motion is on.
+/// Seeded stars (stable across launches) that twinkle.
 struct StarField: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var drawnWidth: CGFloat?
 
     struct Star {
         let x, y, size, phase, speed: Double
@@ -93,10 +104,9 @@ struct StarField: View {
     }()
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 15, paused: reduceMotion)) { context in
-            let time = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
+        AmbientTimeline(framesPerSecond: 15) { time in
             Canvas { canvas, size in
-                for star in Self.stars {
+                for star in Self.stars where star.x * size.width < drawnWidth ?? .infinity {
                     let twinkle = 0.55 + 0.45 * sin(time * star.speed + star.phase)
                     let center = CGPoint(x: star.x * size.width, y: star.y * size.height)
                     canvas.opacity = 0.25 + 0.6 * twinkle
@@ -105,6 +115,32 @@ struct StarField: View {
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// Drives decorative motion. It holds still under Reduce Motion and while another app is in front, then resumes where it stopped.
+struct AmbientTimeline<Content: View>: View {
+    let framesPerSecond: Double
+    @ViewBuilder let content: (TimeInterval) -> Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appearsActive) private var appearsActive
+    @State private var clock = Clock()
+
+    private final class Clock {
+        private var last: Date?
+        private var elapsed: TimeInterval = 0
+
+        func advance(to date: Date) -> TimeInterval {
+            if let last { elapsed += min(max(date.timeIntervalSince(last), 0), 0.1) }
+            last = date
+            return elapsed
+        }
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / framesPerSecond, paused: reduceMotion || !appearsActive)) { context in
+            content(clock.advance(to: context.date))
+        }
     }
 }
 
@@ -118,14 +154,4 @@ private struct BehindWindowBlur: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
-}
-
-extension View {
-    /// The rounded, hairline-bordered surface panes float on over the glass backdrop.
-    func floatingCard() -> some View {
-        self
-            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusXL, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusXL, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
-            .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
-    }
 }

@@ -101,6 +101,17 @@ public enum Reminder {
         return hour * 60 + minute
     }
 
+    /// What a person types into a time field: `14:45`, `9`, `9pm`, `9:30 am`.
+    public static func parseTypedTime(_ text: String) -> Int? {
+        let lower = text.lowercased().filter { !$0.isWhitespace && $0 != "." }
+        let half = ["am", "pm"].first(where: lower.hasSuffix)
+        let digits = half == nil ? lower : String(lower.dropLast(2))
+        guard let minutes = parseClock(digits.contains(":") ? digits : digits + ":00") else { return nil }
+        guard let half else { return minutes }
+        guard (60..<13 * 60).contains(minutes) else { return nil }
+        return minutes % (12 * 60) + (half == "pm" ? 12 * 60 : 0)
+    }
+
     public static func duration(_ minutes: Int) -> String {
         let hours = minutes / 60, rest = minutes % 60
         switch (hours, rest) {

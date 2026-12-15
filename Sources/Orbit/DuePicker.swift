@@ -12,9 +12,9 @@ struct DuePicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                trigger(icon: "calendar", text: todo.due.map { $0.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) } ?? "Pick a date",
-                        color: todo.isOverdue() ? Theme.error : (todo.due == nil ? Theme.secondaryText : Theme.primaryText)) {
+            HStack(spacing: 6) {
+                PopoverTrigger(icon: "calendar", text: todo.due.map { $0.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) } ?? "Pick a date",
+                        color: model.isOverdue(todo) ? Theme.error : (todo.due == nil ? Theme.secondaryText : Theme.primaryText)) {
                     showCalendar = true
                 }
                 .popover(isPresented: $showCalendar, arrowEdge: .bottom) {
@@ -25,7 +25,7 @@ struct DuePicker: View {
                 }
 
                 if let due = todo.due {
-                    trigger(icon: "clock", text: todo.dueHasTime ? due.formatted(date: .omitted, time: .shortened) : "Add time",
+                    PopoverTrigger(icon: "clock", text: todo.dueHasTime ? due.formatted(date: .omitted, time: .shortened) : "Add time",
                             color: todo.dueHasTime ? Theme.primaryText : Theme.secondaryText) {
                         showTimes = true
                     }
@@ -38,13 +38,14 @@ struct DuePicker: View {
 
                     Spacer(minLength: 0)
                     Button { model.update(todo.id) { $0.setDue(nil, hasTime: false) } } label: {
-                        Image(systemName: "xmark.circle.fill").font(.system(size: 14)).foregroundStyle(Theme.secondaryText.opacity(0.7))
+                        Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.secondaryText).frame(width: 24, height: 24)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.circle)
                     .help("Remove due date")
+                    .accessibilityLabel("Remove due date")
                 }
             }
-            if todo.isOverdue() {
+            if model.isOverdue(todo) {
                 Label("Overdue", systemImage: "exclamationmark.circle.fill")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Theme.error)
@@ -65,22 +66,6 @@ struct DuePicker: View {
         let time = calendar.dateComponents([.hour, .minute], from: old)
         let merged = calendar.date(bySettingHour: time.hour ?? Self.defaultTimeHour, minute: time.minute ?? 0, second: 0, of: day)
         model.update(todo.id) { $0.setDue(merged, hasTime: true) }
-    }
-
-    private func trigger(icon: String, text: String, color: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 12))
-                Text(text).font(.system(size: 13, weight: .medium))
-            }
-            .foregroundStyle(color)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
-            .background(Capsule().fill(Theme.card))
-            .overlay(Capsule().strokeBorder(Theme.border))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -118,14 +103,13 @@ struct CalendarPopover: View {
                     .contentTransition(.numericText())
                 Spacer()
                 if selected != nil {
-                    Button("Clear") { onPick(nil) }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Theme.error)
-                        .padding(.trailing, 6)
+                    Button { onPick(nil) } label: {
+                        Text("Clear").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.error).padding(.horizontal, 8).padding(.vertical, 4)
+                    }
+                    .buttonStyle(.capsule)
                 }
-                navButton("chevron.left") { shift(-1) }
-                navButton("chevron.right") { shift(1) }
+                navButton("chevron.left", "Previous month") { shift(-1) }
+                navButton("chevron.right", "Next month") { shift(1) }
             }
 
             VStack(spacing: 4) {
@@ -152,7 +136,7 @@ struct CalendarPopover: View {
         }
         .padding(16)
         .frame(width: 270)
-        .background(Theme.card)
+        .popoverSurface()
     }
 
     private func dayCell(_ day: Date) -> some View {
@@ -170,24 +154,24 @@ struct CalendarPopover: View {
                 .overlay(Circle().strokeBorder(isToday && !isSelected ? Theme.primary.opacity(0.6) : .clear, lineWidth: 1.5))
                 .contentShape(Circle())
         }
-        .buttonStyle(HoverCircleStyle())
+        .buttonStyle(.circle)
     }
 
     private func shift(_ months: Int) {
-        withAnimation(.spring(duration: 0.3)) {
+        withAnimation(Motion.quick) {
             month = calendar.date(byAdding: .month, value: months, to: month) ?? month
         }
     }
 
-    private func navButton(_ icon: String, action: @escaping () -> Void) -> some View {
+    private func navButton(_ icon: String, _ name: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Theme.secondaryText)
                 .frame(width: 26, height: 26)
-                .contentShape(Circle())
         }
-        .buttonStyle(HoverCircleStyle())
+        .buttonStyle(.circle)
+        .accessibilityLabel(name)
     }
 
     private func quick(_ title: String, _ date: Date?) -> some View {
@@ -199,17 +183,23 @@ struct CalendarPopover: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
                 .background(Capsule().fill(Theme.primary.opacity(0.1)))
-                .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.capsule)
     }
 }
 
 struct TimeList: View {
     let day: Date
     let selected: Date?
+    var removable = true
     let onPick: (Date?) -> Void
+    @State private var typed = ""
+    @FocusState private var typing: Bool
     private let calendar = Calendar.current
+
+    private var typedTime: Date? {
+        Reminder.parseTypedTime(typed).flatMap { calendar.date(bySettingHour: $0 / 60, minute: $0 % 60, second: 0, of: day) }
+    }
 
     private var slots: [Date] {
         let start = calendar.startOfDay(for: day)
@@ -227,6 +217,16 @@ struct TimeList: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            TextField("Time", text: $typed, prompt: Text(""))
+                .textFieldStyle(.plain)
+                .placeholder("Type a time, 9:45", visible: typed.isEmpty)
+                .font(.system(size: 13).monospacedDigit())
+                .foregroundStyle(typed.isEmpty || typedTime != nil ? Theme.primaryText : Theme.error)
+                .focused($typing)
+                .onSubmit { if let typedTime { onPick(typedTime) } }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 10)
+            Divider()
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 2) {
@@ -242,53 +242,27 @@ struct TimeList: View {
                                     .background(RoundedRectangle(cornerRadius: Theme.radiusMedium).fill(isSelected ? Theme.primary : .clear))
                                     .contentShape(Rectangle())
                             }
-                            .buttonStyle(HoverRowStyle())
+                            .buttonStyle(.row(Theme.radiusMedium))
                             .id(slot)
                         }
                     }
                     .padding(6)
                 }
-                .onAppear { proxy.scrollTo(anchor, anchor: .center) }
+                .onAppear {
+                    proxy.scrollTo(anchor, anchor: .center)
+                    typing = true
+                }
             }
-            if selected != nil {
+            if selected != nil, removable {
                 Divider()
-                Button("Remove time") { onPick(nil) }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Theme.error)
-                    .padding(10)
+                Button { onPick(nil) } label: {
+                    Text("Remove time").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.error).padding(.horizontal, 10).padding(.vertical, 4)
+                }
+                .buttonStyle(.capsule)
+                .padding(6)
             }
         }
-        .frame(width: 150, height: 260)
-        .background(Theme.card)
-    }
-}
-
-private struct HoverCircleStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HoverWrapper(pressed: configuration.isPressed) { hovered in
-            configuration.label.background(Circle().fill(hovered ? Theme.selectionBackground : .clear))
-        }
-    }
-}
-
-private struct HoverRowStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HoverWrapper(pressed: configuration.isPressed) { hovered in
-            configuration.label.background(RoundedRectangle(cornerRadius: Theme.radiusMedium).fill(hovered ? Theme.selectionBackground : .clear))
-        }
-    }
-}
-
-private struct HoverWrapper<Content: View>: View {
-    let pressed: Bool
-    @ViewBuilder let content: (Bool) -> Content
-    @State private var hovered = false
-
-    var body: some View {
-        content(hovered)
-            .scaleEffect(pressed ? 0.92 : 1)
-            .animation(.easeOut(duration: 0.12), value: pressed)
-            .onHover { hovered = $0 }
+        .frame(width: 170, height: 280)
+        .popoverSurface()
     }
 }

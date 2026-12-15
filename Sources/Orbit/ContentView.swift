@@ -6,11 +6,15 @@ struct ContentView: View {
     @AppStorage("list") private var list: SmartList = .inbox
     @AppStorage("layout") private var layout: ViewMode = .list
     @AppStorage("appearance") private var appearance: Appearance = .system
+    @Environment(\.undoManager) private var undoManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let sidebarWidth: CGFloat = 200
 
     var body: some View {
         HStack(spacing: 0) {
             SidebarView(list: $list)
-                .frame(width: 200)
+                .frame(width: Self.sidebarWidth)
             HStack(spacing: 0) {
                 TodoListPane(list: list, layout: $layout)
                     .padding(.leading, MainSurface.contentInset)
@@ -18,15 +22,19 @@ struct ContentView: View {
                     Rectangle().fill(Theme.border).frame(width: 1)
                     InspectorView(todo: todo)
                         .frame(width: 300)
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
                 }
             }
             .background(MainSurface())
         }
-        .animation(.spring(duration: 0.3), value: model.selection)
+        .animation(Motion.settle, value: model.selection == nil)
         .frame(minWidth: 820, minHeight: 520)
-        .background(GlassBackdrop(glowCenterX: 100))
+        .background(GlassBackdrop(glowCenterX: Self.sidebarWidth / 2,
+                                  starWidth: Self.sidebarWidth + MainSurface.fadeWidth - MainSurface.fadeOverlap))
+        .transaction { if reduceMotion, $0.animation != nil { $0.animation = Motion.reduced } }
         .onAppear { appearance.apply() }
+        .onChange(of: undoManager, initial: true) { _, value in model.undoManager = value }
+        .onChange(of: list) { model.deselect(unlessIn: list) }
         .onChange(of: appearance) { _, value in value.apply() }
         .ignoresSafeArea()
         .alert("Orbit", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
@@ -74,56 +82,67 @@ struct SidebarView: View {
             .padding(.top, 44)
             .padding(.bottom, 18)
 
-            ForEach(SmartList.allCases) { item in
-                Button {
-                    withAnimation(.spring(duration: 0.35, bounce: 0.25)) { list = item }
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: item.icon)
-                            .frame(width: 18)
-                            .foregroundStyle(list == item ? Theme.primary : Theme.secondaryText)
-                        Text(item.title)
-                            .foregroundStyle(Theme.primaryText)
-                        Spacer()
-                        let count = model.count(item)
-                        if count > 0 && item != .done {
-                            Text("\(count)")
-                                .font(.system(size: 11, weight: .medium).monospacedDigit())
-                                .contentTransition(.numericText(value: Double(count)))
-                                .foregroundStyle(item == .today && model.todos.contains { $0.isOverdue() } ? Theme.error : Theme.secondaryText)
-                        }
-                    }
-                    .font(.system(size: 13))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background {
-                        if list == item {
-                            RoundedRectangle(cornerRadius: Theme.radiusLarge)
-                                .fill(Theme.selectionBackground)
-                                .matchedGeometryEffect(id: "selection", in: selectionSpace)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
+            ForEach(SmartList.allCases) { SidebarItem(item: $0, list: $list, selectionSpace: selectionSpace) }
             Spacer()
             AppearanceSwitch()
                 .padding(.bottom, 14)
         }
         .padding(.horizontal, 12)
+        .animation(Motion.settle, value: list)
     }
 }
 
-/// The app mark: a planet, a tilted orbit and a check moon that circles it (still when Reduce Motion is on).
+private struct SidebarItem: View {
+    @Environment(OrbitModel.self) private var model
+    let item: SmartList
+    @Binding var list: SmartList
+    let selectionSpace: Namespace.ID
+
+    var body: some View {
+        let selected = list == item
+        let count = model.count(item)
+        let late = item == .today && model.todos.contains(where: model.isOverdue)
+        Button { list = item } label: {
+            HStack(spacing: 10) {
+                Image(systemName: item.icon)
+                    .symbolVariant(selected ? .fill : .none)
+                    .frame(width: 18)
+                    .foregroundStyle(selected ? Theme.primary : Theme.secondaryText)
+                Text(item.title)
+                    .fontWeight(selected ? .semibold : .regular)
+                    .foregroundStyle(Theme.primaryText)
+                Spacer()
+                if count > 0 && item != .done {
+                    Text("\(count)")
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .contentTransition(.numericText(value: Double(count)))
+                        .foregroundStyle(late ? Theme.error : Theme.secondaryText)
+                }
+            }
+            .font(.system(size: 13))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous)
+                        .fill(Theme.selectionBackground)
+                        .matchedGeometryEffect(id: "selection", in: selectionSpace)
+                }
+            }
+        }
+        .buttonStyle(.row())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// The app mark: a planet, a tilted orbit and a check moon that circles it.
 struct OrbitMark: View {
     var size: CGFloat
     var period: Double = 9
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
-            let angle = reduceMotion ? -0.6 : context.date.timeIntervalSinceReferenceDate / period * 2 * .pi
+        AmbientTimeline(framesPerSecond: 30) { time in
+            let angle = time / period * 2 * .pi - 0.6
             let tilt = -24.0 * .pi / 180
             let x = size / 2 * cos(angle), y = size * 0.19 * sin(angle)
             let offset = CGSize(width: x * cos(tilt) - y * sin(tilt), height: x * sin(tilt) + y * cos(tilt))
@@ -180,21 +199,8 @@ struct AppearanceSwitch: View {
     @AppStorage("appearance") private var appearance: Appearance = .system
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(Appearance.allCases, id: \.self) { option in
-                Button { appearance = option } label: {
-                    Image(systemName: option.icon)
-                        .font(.system(size: 12))
-                        .foregroundStyle(appearance == option ? Theme.primaryText : Theme.secondaryText)
-                        .frame(width: 30, height: 24)
-                        .background(RoundedRectangle(cornerRadius: Theme.radiusMedium).fill(appearance == option ? Theme.selectionBackground : .clear))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(option.rawValue.capitalized)
-            }
+        Segmented(options: Appearance.allCases, selection: $appearance, name: \.rawValue.capitalized) { option in
+            Image(systemName: option.icon)
         }
-        .padding(3)
-        .background(RoundedRectangle(cornerRadius: Theme.radiusLarge).strokeBorder(Theme.border))
     }
 }
