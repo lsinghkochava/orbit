@@ -9,15 +9,17 @@ public enum MCPTools {
              ["title": ["type": "string"],
               "notes": ["type": "string"],
               "due": ["type": "string", "description": "YYYY-MM-DD for a date only, or a datetime (ISO 8601 or local YYYY-MM-DDTHH:mm) for a specific time"],
-              "reminder_minutes": ["type": "integer", "description": "Repeat a reminder notification every N minutes (15, 60, 120, 240 or custom)"]],
+              "reminder_minutes": ["type": "integer", "description": "Repeat a reminder notification every N minutes (15, 60, 120, 240 or custom)"],
+              "reminder_time": ["type": "string", "description": "Remind daily at this local time, 24h HH:mm (e.g. 10:00). Replaces reminder_minutes"]],
              required: ["title"]),
-        tool("update_todo", "Change a todo. Pass due or reminder_minutes as null to remove them.",
+        tool("update_todo", "Change a todo. Pass due, reminder_minutes or reminder_time as null to remove them; setting one reminder kind clears the other.",
              ["id": ["type": "string"],
               "title": ["type": "string"],
               "notes": ["type": "string"],
               "done": ["type": "boolean"],
               "due": ["type": ["string", "null"]],
-              "reminder_minutes": ["type": ["integer", "null"]]],
+              "reminder_minutes": ["type": ["integer", "null"]],
+              "reminder_time": ["type": ["string", "null"]]],
              required: ["id"]),
         tool("delete_todo", "Delete a todo.", ["id": ["type": "string"]], required: ["id"]),
     ]
@@ -40,7 +42,7 @@ public enum MCPTools {
             }
             var todo = Todo(title: title, notes: args["notes"] as? String ?? "", createdAt: now)
             if let due = args["due"] as? String { let parsed = try parseDue(due); todo.setDue(parsed.date, hasTime: parsed.hasTime) }
-            if args["reminder_minutes"] != nil { todo.reminderMinutes = try parseReminder(args["reminder_minutes"]) }
+            try applyReminders(args, to: &todo)
             try store.mutate { $0.insert(todo, at: 0) }
             return try json(describe(todo))
 
@@ -61,7 +63,7 @@ public enum MCPTools {
                         todo.setDue(parsed.date, hasTime: parsed.hasTime)
                     }
                 }
-                if args.keys.contains("reminder_minutes") { todo.reminderMinutes = try parseReminder(args["reminder_minutes"]) }
+                try applyReminders(args, to: &todo)
                 todos[index] = todo
                 return todo
             }
@@ -82,6 +84,21 @@ public enum MCPTools {
         return parsed
     }
 
+    private static func applyReminders(_ args: [String: Any], to todo: inout Todo) throws {
+        let minutes = args["reminder_minutes"], time = args["reminder_time"]
+        if minutes != nil, time != nil, !(minutes is NSNull), !(time is NSNull) {
+            throw TodoError.invalid("pass reminder_minutes or reminder_time, not both")
+        }
+        if args.keys.contains("reminder_minutes") { todo.setReminder(every: try parseReminder(minutes)) }
+        if args.keys.contains("reminder_time") { todo.setReminder(dailyAt: try parseDaily(time)) }
+    }
+
+    private static func parseDaily(_ value: Any?) throws -> Int? {
+        guard let text = value as? String, !text.isEmpty else { return nil }
+        guard let minuteOfDay = Reminder.parseClock(text) else { throw TodoError.invalid("reminder_time must be 24h HH:mm, got '\(text)'") }
+        return minuteOfDay
+    }
+
     private static func parseReminder(_ value: Any?) throws -> Int? {
         guard let minutes = value as? Int else { return nil }
         if minutes == 0 { return nil }
@@ -97,6 +114,7 @@ public enum MCPTools {
             if todo.isOverdue() { out["overdue"] = true }
         }
         if let minutes = todo.reminderMinutes { out["reminder"] = Reminder.label(minutes) }
+        if let time = todo.reminderTime { out["reminder"] = Reminder.dailyLabel(time) }
         return out
     }
 

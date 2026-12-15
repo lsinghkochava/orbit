@@ -70,11 +70,19 @@ final class ReminderScheduler: NSObject, UNUserNotificationCenterDelegate {
 
     /// Kept requests stay untouched so a repeating reminder keeps its phase across relaunches.
     private static func reminderRequest(_ todo: Todo) -> Wanted? {
-        guard let minutes = todo.reminderMinutes else { return nil }
-        let signature = "remind|\(minutes)|\(todo.title)|\(todo.dueLabel ?? "")"
+        let kind: String, label: String, trigger: UNNotificationTrigger
+        if let time = todo.reminderTime {
+            (kind, label) = ("daily|\(time)", Reminder.dailyLabel(time))
+            trigger = UNCalendarNotificationTrigger(dateMatching: DateComponents(hour: time / 60, minute: time % 60), repeats: true)
+        } else if let minutes = todo.reminderMinutes {
+            (kind, label) = ("remind|\(minutes)", Reminder.label(minutes))
+            trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(max(minutes, Reminder.minimumMinutes) * 60), repeats: true)
+        } else {
+            return nil
+        }
+        let signature = "\(kind)|\(todo.title)|\(todo.dueLabel ?? "")"
         let content = content(todo, signature: signature, category: reminderCategory,
-                              body: todo.dueLabel.map { "Due \($0)" } ?? "Orbiting back, \(Reminder.label(minutes))")
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(max(minutes, Reminder.minimumMinutes) * 60), repeats: true)
+                              body: todo.dueLabel.map { "Due \($0)" } ?? "Orbiting back, \(label)")
         return Wanted(request: UNNotificationRequest(identifier: reminderId(todo), content: content, trigger: trigger), signature: signature)
     }
 

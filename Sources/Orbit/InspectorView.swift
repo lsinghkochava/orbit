@@ -7,6 +7,7 @@ struct InspectorView: View {
     @State private var customValue = 30
     @State private var customUnit = 1
     @State private var showCustom = false
+    @State private var showDaily = false
 
     var body: some View {
         ScrollView {
@@ -78,13 +79,25 @@ struct InspectorView: View {
         let isCustom = current.map { !Reminder.presets.contains($0) } ?? false
         return VStack(alignment: .leading, spacing: 10) {
             FlowRow {
-                pill("Off", selected: current == nil) { setReminder(nil) }
+                pill("Off", selected: !todo.hasReminder) {
+                    model.update(todo.id) { $0.stopReminding() }
+                    showDaily = false
+                }
                 ForEach(Reminder.presets, id: \.self) { minutes in
                     pill(Reminder.duration(minutes), selected: current == minutes) { setReminder(minutes) }
                 }
                 pill(isCustom ? Reminder.duration(current ?? 0) : "Custom", selected: isCustom || showCustom) {
                     withAnimation { showCustom.toggle() }
                 }
+                pill(todo.reminderTime.map { "Daily \(Reminder.clock($0))" } ?? "Daily", selected: todo.reminderTime != nil) {
+                    if todo.reminderTime == nil { model.update(todo.id) { $0.setReminder(dailyAt: Reminder.defaultDailyTime) } }
+                    withAnimation { showDaily.toggle() }
+                }
+            }
+            if showDaily, todo.reminderTime != nil {
+                DatePicker("At", selection: dailyTime, displayedComponents: .hourAndMinute)
+                    .font(.system(size: 12))
+                    .frame(width: 160)
             }
             if showCustom {
                 HStack(spacing: 8) {
@@ -105,8 +118,8 @@ struct InspectorView: View {
                 }
                 .font(.system(size: 12))
             }
-            if let current, !todo.done {
-                Label("Orbits back \(Reminder.label(current)) until done", systemImage: "bell.badge")
+            if let label = todo.reminderTime.map(Reminder.dailyLabel) ?? current.map(Reminder.label), !todo.done {
+                Label("Orbits back \(label) until done", systemImage: "bell.badge")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.secondaryText)
             }
@@ -114,7 +127,20 @@ struct InspectorView: View {
     }
 
     private func setReminder(_ minutes: Int?) {
-        model.update(todo.id) { $0.reminderMinutes = minutes }
+        model.update(todo.id) { $0.setReminder(every: minutes) }
+        showDaily = false
+    }
+
+    private var dailyTime: Binding<Date> {
+        Binding(
+            get: {
+                let time = todo.reminderTime ?? Reminder.defaultDailyTime
+                return Calendar.current.date(bySettingHour: time / 60, minute: time % 60, second: 0, of: Date()) ?? Date()
+            },
+            set: { date in
+                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+                model.update(todo.id) { $0.setReminder(dailyAt: (parts.hour ?? 0) * 60 + (parts.minute ?? 0)) }
+            })
     }
 
     private func pill(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {

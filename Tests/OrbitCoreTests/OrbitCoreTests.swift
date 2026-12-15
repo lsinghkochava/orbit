@@ -3,9 +3,10 @@ import XCTest
 
 final class OrbitCoreTests: XCTestCase {
     private var store: TodoStore!
+    private var dir: URL!
 
     override func setUp() {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         store = TodoStore(fileURL: dir.appendingPathComponent("orbit.json"))
     }
 
@@ -84,5 +85,39 @@ final class OrbitCoreTests: XCTestCase {
         XCTAssertEqual(Reminder.label(15), "every 15 min")
         XCTAssertEqual(Reminder.label(240), "every 4 hr")
         XCTAssertEqual(Reminder.label(90), "every 1 hr 30 min")
+        XCTAssertEqual(Reminder.dailyLabel(600), "daily at 10:00")
+        XCTAssertEqual(Reminder.dailyLabel(9 * 60 + 5), "daily at 09:05")
+    }
+
+    func testStoreWrittenBeforeDailyRemindersLoadsWithoutOne() throws {
+        let legacy = #"{"version":1,"todos":[{"id":"AAAA0000-0000-0000-0000-000000000001","title":"old","notes":"","done":false,"createdAt":"2026-12-15T11:14:57Z","dueHasTime":false,"reminderMinutes":120}]}"#
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data(legacy.utf8).write(to: dir.appendingPathComponent("orbit.json"))
+        let todo = try XCTUnwrap(store.load().first)
+        XCTAssertEqual(todo.reminderMinutes, 120)
+        XCTAssertNil(todo.reminderTime)
+    }
+
+    func testDailyAndIntervalRemindersReplaceEachOther() throws {
+        let added = try decode(MCPTools.call("add_todo", ["title": "Catch up on todos", "reminder_time": "10:00"], store: store))
+        let id = try XCTUnwrap(added["id"] as? String)
+        XCTAssertEqual(added["reminder"] as? String, "daily at 10:00")
+        XCTAssertEqual(try store.load().first?.reminderTime, 600)
+
+        let interval = try decode(MCPTools.call("update_todo", ["id": id, "reminder_minutes": 60], store: store))
+        XCTAssertEqual(interval["reminder"] as? String, "every 1 hr")
+        XCTAssertNil(try store.load().first?.reminderTime)
+
+        _ = try MCPTools.call("update_todo", ["id": id, "reminder_time": "17:30"], store: store)
+        var stored = try XCTUnwrap(store.load().first)
+        XCTAssertEqual(stored.reminderTime, 17 * 60 + 30)
+        XCTAssertNil(stored.reminderMinutes)
+
+        _ = try MCPTools.call("update_todo", ["id": id, "reminder_time": NSNull()], store: store)
+        stored = try XCTUnwrap(store.load().first)
+        XCTAssertNil(stored.reminderTime)
+
+        XCTAssertThrowsError(try MCPTools.call("update_todo", ["id": id, "reminder_time": "25:00"], store: store))
+        XCTAssertThrowsError(try MCPTools.call("add_todo", ["title": "x", "reminder_time": "10:00", "reminder_minutes": 60], store: store))
     }
 }

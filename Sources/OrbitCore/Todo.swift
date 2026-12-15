@@ -11,6 +11,8 @@ public struct Todo: Codable, Identifiable, Equatable, Sendable {
     public var due: Date?
     public var dueHasTime: Bool
     public var reminderMinutes: Int?
+    /// Minutes after local midnight of a daily reminder; never set together with `reminderMinutes`.
+    public var reminderTime: Int?
 
     public init(id: UUID = UUID(), title: String, notes: String = "", done: Bool = false,
                 createdAt: Date = Date(), completedAt: Date? = nil, due: Date? = nil, dueHasTime: Bool = false, reminderMinutes: Int? = nil) {
@@ -50,6 +52,23 @@ public struct Todo: Codable, Identifiable, Equatable, Sendable {
         dueHasTime = hasTime
     }
 
+    public var hasReminder: Bool { reminderMinutes != nil || reminderTime != nil }
+
+    public mutating func setReminder(every minutes: Int?) {
+        reminderMinutes = minutes
+        if minutes != nil { reminderTime = nil }
+    }
+
+    public mutating func setReminder(dailyAt minuteOfDay: Int?) {
+        reminderTime = minuteOfDay
+        if minuteOfDay != nil { reminderMinutes = nil }
+    }
+
+    public mutating func stopReminding() {
+        reminderMinutes = nil
+        reminderTime = nil
+    }
+
     public mutating func setDone(_ value: Bool, at now: Date = Date()) {
         done = value
         completedAt = value ? now : nil
@@ -63,6 +82,23 @@ public enum Reminder {
 
     public static func label(_ minutes: Int) -> String {
         "every " + duration(minutes)
+    }
+
+    public static let defaultDailyTime = 10 * 60
+
+    public static func dailyLabel(_ minuteOfDay: Int) -> String {
+        "daily at " + clock(minuteOfDay)
+    }
+
+    public static func clock(_ minuteOfDay: Int) -> String {
+        String(format: "%02d:%02d", minuteOfDay / 60, minuteOfDay % 60)
+    }
+
+    public static func parseClock(_ text: String) -> Int? {
+        let parts = text.trimmingCharacters(in: .whitespaces).split(separator: ":")
+        guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]),
+              (0..<24).contains(hour), (0..<60).contains(minute) else { return nil }
+        return hour * 60 + minute
     }
 
     public static func duration(_ minutes: Int) -> String {

@@ -192,6 +192,9 @@ struct Chips: View {
             if let minutes = todo.reminderMinutes, !todo.done {
                 chip(icon: "bell", text: Reminder.duration(minutes), color: Theme.primary, bounce: minutes)
             }
+            if let time = todo.reminderTime, !todo.done {
+                chip(icon: "alarm", text: Reminder.clock(time), color: Theme.primary, bounce: time)
+            }
         }
     }
 
@@ -306,11 +309,14 @@ struct TodoMenu: View {
         }
         Menu("Remind me") {
             ForEach(Reminder.presets, id: \.self) { minutes in
-                Button(Reminder.label(minutes).capitalized) { model.update(todo.id) { $0.reminderMinutes = minutes } }
+                Button(Reminder.label(minutes).capitalized) { model.update(todo.id) { $0.setReminder(every: minutes) } }
             }
-            if todo.reminderMinutes != nil {
+            Button(Reminder.dailyLabel(todo.reminderTime ?? Reminder.defaultDailyTime).capitalized) {
+                model.update(todo.id) { $0.setReminder(dailyAt: $0.reminderTime ?? Reminder.defaultDailyTime) }
+            }
+            if todo.hasReminder {
                 Divider()
-                Button("Stop reminding") { model.update(todo.id) { $0.reminderMinutes = nil } }
+                Button("Stop reminding") { model.update(todo.id) { $0.stopReminding() } }
             }
         }
         Divider()

@@ -22,7 +22,7 @@ Most to-do apps remind you once. Orbit's reminders *orbit back*: pick an interva
 - **List or cards.** Switch layouts from the toolbar; the choice is remembered.
 - **Smart lists.** Inbox, Today (due today or overdue), Upcoming, Orbiting (has a reminder) and Done, each with a live count.
 - **Due dates with an optional time.** Date-only by default; add a time when it matters. Overdue items turn red, today's turn amber, and the Dock badge shows how many are overdue.
-- **Repeating reminders.** Every 15 min, 1 hr, 2 hr, 4 hr or any custom interval, until the to-do is done. Each notification has **Mark done** and **Stop reminding** actions.
+- **Repeating reminders.** Every 15 min, 1 hr, 2 hr, 4 hr or any custom interval, or daily at a fixed time (say 10:00), until the to-do is done. Each notification has **Mark done** and **Stop reminding** actions.
 - **Due alerts.** A one-off notification at the due time, or at 9:00 on the day for date-only to-dos.
 - **Works while closed.** Reminders and alerts are scheduled with macOS, so they fire even when Orbit isn't running. Orbit opens at login by default (toggle in the Orbit menu).
 - **Light, dark or system** appearance, with a starfield backdrop and small, purposeful animations.
@@ -55,7 +55,7 @@ Or with any client that takes a JSON config:
 | Tool | What it does |
 |---|---|
 | `list_todos` | List `open` (default), `done` or `all` to-dos |
-| `add_todo` | Add a to-do with optional `notes`, `due` and `reminder_minutes` |
+| `add_todo` | Add a to-do with optional `notes`, `due`, `reminder_minutes` or `reminder_time` (daily, 24h `HH:mm`) |
 | `update_todo` | Change title, notes, done, due or reminder; pass `null` to clear due or reminder |
 | `delete_todo` | Delete a to-do |
 

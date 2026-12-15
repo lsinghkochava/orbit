@@ -32,7 +32,7 @@ enum SmartList: String, CaseIterable, Identifiable {
         case .inbox: return !todo.done
         case .today: return !todo.done && (todo.isOverdue(now: now) || todo.due.map(calendar.isDateInToday) == true)
         case .upcoming: return !todo.done && todo.due != nil
-        case .reminders: return !todo.done && todo.reminderMinutes != nil
+        case .reminders: return !todo.done && todo.hasReminder
         case .done: return todo.done
         }
     }
@@ -56,7 +56,7 @@ final class OrbitModel {
         reminders.onAction = { [weak self] id, action in
             switch action {
             case ReminderScheduler.doneAction: self?.update(id) { $0.setDone(true) }
-            case ReminderScheduler.stopAction: self?.update(id) { $0.reminderMinutes = nil }
+            case ReminderScheduler.stopAction: self?.update(id) { $0.stopReminding() }
             default:
                 self?.selection = id
                 NSApp.activate()
