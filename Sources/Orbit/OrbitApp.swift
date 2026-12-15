@@ -1,4 +1,5 @@
 import ServiceManagement
+import UserNotifications
 import SwiftUI
 
 @main
@@ -8,6 +9,7 @@ struct OrbitApp: App {
 
     /// A force-quit can save "no windows" as the restored state; a todo app should always open its window.
     init() {
+        if CommandLine.arguments.contains("--dump-notifications") { NotificationDump.run() }
         UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
     }
 
@@ -93,5 +95,27 @@ private struct LoginItemToggle: View {
                 enabled = LoginItem.isEnabled
             }
             .onAppear { enabled = LoginItem.isEnabled }
+    }
+}
+
+/// `Orbit --dump-notifications` prints what macOS holds for this bundle (scheduled + delivered) and exits.
+enum NotificationDump {
+    static func run() -> Never {
+        let center = UNUserNotificationCenter.current()
+        let done = DispatchSemaphore(value: 0)
+        center.getNotificationSettings { settings in
+            print("authorization \(settings.authorizationStatus.rawValue) alert \(settings.alertSetting.rawValue)")
+        }
+        center.getPendingNotificationRequests { pending in
+            print("pending \(pending.count)")
+            for request in pending { print("  \(request.identifier) | \(request.content.title) | \(request.content.body) | \(String(describing: request.trigger))") }
+            center.getDeliveredNotifications { delivered in
+                print("delivered \(delivered.count)")
+                for note in delivered { print("  \(note.request.identifier) | \(note.request.content.title) | \(note.request.content.body) | \(note.date)") }
+                done.signal()
+            }
+        }
+        done.wait()
+        exit(0)
     }
 }

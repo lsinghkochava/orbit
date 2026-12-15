@@ -41,5 +41,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-codesign --force --deep --sign - "$APP"
+# A stable identity keeps macOS treating every rebuild as the same app (ad-hoc builds orphan earlier scheduled notifications).
+IDENTITY="${ORBIT_SIGN_IDENTITY:-Orbit Local Signing}"
+if security find-identity -p codesigning | grep -q "\"$IDENTITY\""; then SIGN="$IDENTITY"; else SIGN=-; echo "No '$IDENTITY' certificate; signing ad-hoc"; fi
+codesign --force --deep --sign "$SIGN" "$APP"
 echo "Built $APP"
