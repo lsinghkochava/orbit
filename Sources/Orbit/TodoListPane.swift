@@ -95,7 +95,7 @@ struct TodoListPane: View {
 
     private var emptyState: some View {
         VStack(spacing: 12) {
-            OrbitMark(size: 54).opacity(0.7)
+            OrbitMark(size: 54)
             Text(list == .done ? "Nothing finished yet" : "Clear skies")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Theme.primaryText)

@@ -10,7 +10,7 @@ struct ContentView: View {
     var body: some View {
         HStack(spacing: 0) {
             SidebarView(list: $list)
-                .frame(width: 210)
+                .frame(width: 200)
             HStack(spacing: 0) {
                 TodoListPane(list: list, layout: $layout)
                     .padding(.leading, MainSurface.contentInset)
@@ -25,7 +25,7 @@ struct ContentView: View {
         }
         .animation(.spring(duration: 0.3), value: model.selection)
         .frame(minWidth: 820, minHeight: 520)
-        .background(GlassBackdrop(glowCenterX: 105))
+        .background(GlassBackdrop(glowCenterX: 100))
         .onAppear { appearance.apply() }
         .onChange(of: appearance) { _, value in value.apply() }
         .ignoresSafeArea()
@@ -42,7 +42,7 @@ struct MainSurface: View {
     static let fadeWidth: CGFloat = 140
     /// How far the fade starts under the sidebar, so its faint start has no visible line.
     static let fadeOverlap: CGFloat = 60
-    static let contentInset: CGFloat = 32
+    static let contentInset: CGFloat = 16
 
     var body: some View {
         HStack(spacing: 0) {
@@ -127,27 +127,32 @@ struct OrbitMark: View {
             let tilt = -24.0 * .pi / 180
             let x = size / 2 * cos(angle), y = size * 0.19 * sin(angle)
             let offset = CGSize(width: x * cos(tilt) - y * sin(tilt), height: x * sin(tilt) + y * cos(tilt))
-            let behind = sin(angle) < 0
+            let depth = sin(angle)
             ZStack {
-                if behind { moon.offset(offset).opacity(0.75) }
+                ring(from: 0.5, to: 1, tilt: tilt)
+                if depth < 0 { moon.offset(offset) }
                 Circle()
                     .fill(LinearGradient(colors: [Color(hex: "#8AB4F8"), Color(hex: "#0B57D0")], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: size * 0.55, height: size * 0.55)
-                Ellipse()
-                    .stroke(Theme.primaryText.opacity(0.8), lineWidth: max(1, size * 0.06))
-                    .frame(width: size, height: size * 0.38)
-                    .rotationEffect(.radians(tilt))
-                if !behind { moon.offset(offset) }
+                ring(from: 0, to: 0.5, tilt: tilt)
+                if depth >= 0 { moon.offset(offset) }
             }
             .frame(width: size, height: size)
         }
+    }
+
+    private func ring(from: CGFloat, to: CGFloat, tilt: Double) -> some View {
+        Ellipse()
+            .trim(from: from, to: to)
+            .stroke(Theme.secondaryText, style: StrokeStyle(lineWidth: max(1, size * 0.06), lineCap: .butt))
+            .frame(width: size, height: size * 0.38)
+            .rotationEffect(.radians(tilt))
     }
 
     private var moon: some View {
         Circle()
             .fill(Color(hex: "#5ED9A6"))
             .frame(width: size * 0.26, height: size * 0.26)
-            .shadow(color: Color(hex: "#5ED9A6").opacity(0.6), radius: size * 0.08)
     }
 }
 
