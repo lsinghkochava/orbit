@@ -14,7 +14,7 @@ final class OrbitCoreTests: XCTestCase {
     }
 
     func testAddThenUpdateByPrefixClearsDueAndReminder() throws {
-        let added = try decode(MCPTools.call("add_todo", ["title": "Review Cade's recording", "due": "2026-12-18", "reminder_minutes": 60], store: store))
+        let added = try decode(MCPTools.call("add_todo", ["title": "Review the design doc", "due": "2026-12-18", "reminder_minutes": 60], store: store))
         let id = try XCTUnwrap(added["id"] as? String)
         XCTAssertEqual(added["reminder"] as? String, "every 1 hr")
 
