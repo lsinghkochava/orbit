@@ -52,8 +52,13 @@ final class ReminderScheduler: NSObject, UNUserNotificationCenterDelegate {
                 }
             }
             center.removePendingNotificationRequests(withIdentifiers: stale)
-            let finished = todos.filter(\.done).flatMap { [Self.reminderId($0), Self.dueId($0)] }
-            center.removeDeliveredNotifications(withIdentifiers: finished)
+            let live = Set(todos.filter { !$0.done }.map(\.id.uuidString))
+            center.getDeliveredNotifications { delivered in
+                let gone = delivered.map(\.request).filter { request in
+                    request.identifier.hasPrefix(Self.prefix) && !live.contains(request.content.userInfo["id"] as? String ?? "")
+                }
+                center.removeDeliveredNotifications(withIdentifiers: gone.map(\.identifier))
+            }
             for (identifier, item) in wanted where !kept.contains(identifier) {
                 center.add(item.request)
             }
