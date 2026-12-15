@@ -84,10 +84,12 @@ Orbit builds with the Swift toolchain that ships with Xcode (macOS 15+).
 ```sh
 git clone https://github.com/lsinghkochava/orbit.git
 cd orbit
-./scripts/bundle.sh                          # builds build/Orbit.app (ad-hoc signed)
+ORBIT_SIGN_IDENTITY="<your signing identity>" ./scripts/bundle.sh   # builds build/Orbit.app
 ditto build/Orbit.app /Applications/Orbit.app
 open /Applications/Orbit.app
 ```
+
+`bundle.sh` refuses to sign ad-hoc: an ad-hoc build gets a new identity on every rebuild, and macOS then keeps firing reminders the app can no longer cancel. Use any code-signing identity from `security find-identity -p codesigning` (a self-signed one is fine); it defaults to `Orbit Local Signing`.
 
 On first launch macOS asks to allow notifications; allow them for reminders to work. Orbit also registers itself as a login item, which you can turn off under **Orbit → Open at Login** or in System Settings → General → Login Items.
 

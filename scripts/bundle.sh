@@ -1,9 +1,16 @@
 #!/bin/bash
-# Builds build/Orbit.app (app + orbit-mcp) from a release build, ad-hoc signed.
+# Builds build/Orbit.app (app + orbit-mcp) from a release build, signed with a stable identity.
 # Universal (arm64 + x86_64). `bundle.sh dev` builds build/OrbitDev.app with its own bundle id, so test runs never schedule notifications as the real app.
 set -euo pipefail
 if [ "${1:-}" = dev ]; then NAME="Orbit Dev"; ID=com.lsingh.orbit.dev; APP=build/OrbitDev.app; else NAME=Orbit; ID=com.lsingh.orbit; APP=build/Orbit.app; fi
 cd "$(dirname "$0")/.."
+
+# Ad-hoc signing gives every rebuild a new identity, orphaning its scheduled notifications for good.
+IDENTITY="${ORBIT_SIGN_IDENTITY:-Orbit Local Signing}"
+if ! security find-identity -p codesigning | grep -q "\"$IDENTITY\""; then
+  echo "error: no '$IDENTITY' code-signing certificate in the keychain; create it or set ORBIT_SIGN_IDENTITY" >&2
+  exit 1
+fi
 
 BUILD=(swift build -c release --arch arm64 --arch x86_64)
 "${BUILD[@]}"
@@ -41,8 +48,5 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# A stable identity keeps macOS treating every rebuild as the same app (ad-hoc builds orphan earlier scheduled notifications).
-IDENTITY="${ORBIT_SIGN_IDENTITY:-Orbit Local Signing}"
-if security find-identity -p codesigning | grep -q "\"$IDENTITY\""; then SIGN="$IDENTITY"; else SIGN=-; echo "No '$IDENTITY' certificate; signing ad-hoc"; fi
-codesign --force --deep --sign "$SIGN" "$APP"
+codesign --force --deep --sign "$IDENTITY" "$APP"
 echo "Built $APP"
