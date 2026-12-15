@@ -1,12 +1,13 @@
 #!/bin/bash
 # Builds build/Orbit.app (app + orbit-mcp) from a release build, ad-hoc signed.
-# `bundle.sh dev` builds build/OrbitDev.app with its own bundle id, so test runs never schedule notifications as the real app.
+# Universal (arm64 + x86_64). `bundle.sh dev` builds build/OrbitDev.app with its own bundle id, so test runs never schedule notifications as the real app.
 set -euo pipefail
 if [ "${1:-}" = dev ]; then NAME="Orbit Dev"; ID=com.lsingh.orbit.dev; APP=build/OrbitDev.app; else NAME=Orbit; ID=com.lsingh.orbit; APP=build/Orbit.app; fi
 cd "$(dirname "$0")/.."
 
-swift build -c release
-BIN=$(swift build -c release --show-bin-path)
+BUILD=(swift build -c release --arch arm64 --arch x86_64)
+"${BUILD[@]}"
+BIN=$("${BUILD[@]}" --show-bin-path)
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Orbit" "$BIN/orbit-mcp" "$APP/Contents/MacOS/"

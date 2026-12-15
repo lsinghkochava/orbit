@@ -67,9 +67,19 @@ Things you can then ask:
 > Add "renew passport", due Friday, remind me every 2 hours.
 > Mark the dentist one done.
 
-## Install
+## Download
 
-Orbit builds from source with the Swift toolchain that ships with Xcode (macOS 15+).
+Grab `Orbit-<version>.zip` from the [latest release](https://github.com/lsinghkochava/orbit/releases/latest), unzip it and drag **Orbit.app** into Applications. It runs on Apple silicon and Intel Macs with macOS 15 or later.
+
+Orbit isn't notarized by Apple, so the first launch is blocked. Either right-click **Orbit.app → Open → Open**, or clear the download flag once:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Orbit.app
+```
+
+## Build from source
+
+Orbit builds with the Swift toolchain that ships with Xcode (macOS 15+).
 
 ```sh
 git clone https://github.com/lsinghkochava/orbit.git
