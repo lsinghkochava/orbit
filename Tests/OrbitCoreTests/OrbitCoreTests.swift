@@ -157,4 +157,18 @@ final class OrbitCoreTests: XCTestCase {
                                        ("13pm", nil), ("0am", nil), ("25:00", nil), ("noon", nil), ("", nil)]
         for (text, minutes) in cases { XCTAssertEqual(Reminder.parseTypedTime(text), minutes, text) }
     }
+
+    func testBlueHourFollowsTheClockAroundMidnight() {
+        let steps: [(minute: Int, from: OrbitTheme, to: OrbitTheme, progress: Double)] = [
+            (13 * 60, .cobalt, .dark, 0), (6 * 60 + 15, .midnight, .glacier, 0.5), (75, .midnight, .midnight, 0.5),
+        ]
+        for step in steps {
+            let hour = OrbitTheme.blueHour(at: step.minute)
+            XCTAssertEqual(hour.from, step.from)
+            XCTAssertEqual(hour.to, step.to)
+            XCTAssertEqual(hour.progress, step.progress, accuracy: 0.001)
+        }
+        XCTAssertEqual(OrbitTheme.blueHour.palette(minute: 13 * 60), OrbitTheme.cobalt.palette(minute: 0))
+        XCTAssertEqual(OrbitTheme.blueHour.palette(minute: 6 * 60 + 15).accent, 0x94C2FFFF)
+    }
 }
