@@ -24,7 +24,7 @@ func handle(_ request: [String: Any]) {
         reply(id, result: [
             "protocolVersion": requested ?? protocolVersion,
             "capabilities": ["tools": [:]],
-            "serverInfo": ["name": "orbit", "version": "0.3.0"],
+            "serverInfo": ["name": "orbit", "version": "0.3.1"],
             "instructions": "Orbit is the user's personal todo app. Use these tools to list, add, complete, reschedule and set reminders on their todos.",
         ])
     case "ping":
