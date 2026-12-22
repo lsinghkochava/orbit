@@ -5,11 +5,11 @@ struct ContentView: View {
     @Environment(OrbitModel.self) private var model
     @AppStorage("list") private var list: SmartList = .inbox
     @AppStorage("layout") private var layout: ViewMode = .list
-    @AppStorage("appearance") private var appearance: Appearance = .system
     @Environment(\.undoManager) private var undoManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let sidebarWidth: CGFloat = 200
+    private static let contentInset: CGFloat = 16
 
     var body: some View {
         HStack(spacing: 0) {
@@ -17,7 +17,7 @@ struct ContentView: View {
                 .frame(width: Self.sidebarWidth)
             HStack(spacing: 0) {
                 TodoListPane(list: list, layout: $layout)
-                    .padding(.leading, MainSurface.contentInset)
+                    .padding(.leading, Self.contentInset)
                 if let todo = model.todo(model.selection) {
                     Rectangle().fill(Theme.border).frame(width: 1)
                     InspectorView(todo: todo)
@@ -25,42 +25,20 @@ struct ContentView: View {
                         .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
                 }
             }
-            .background(MainSurface())
         }
         .animation(Motion.settle, value: model.selection == nil)
         .frame(minWidth: 820, minHeight: 520)
-        .background(GlassBackdrop(glowCenterX: Self.sidebarWidth / 2))
+        .background(ThemeBackdrop())
         .transaction { if reduceMotion, $0.animation != nil { $0.animation = Motion.reduced } }
-        .onAppear { appearance.apply() }
+        .onAppear { ThemeStore.shared.refresh() }
         .onChange(of: undoManager, initial: true) { _, value in model.undoManager = value }
         .onChange(of: list) { model.deselect(unlessIn: list) }
-        .onChange(of: appearance) { _, value in value.apply() }
         .ignoresSafeArea()
         .alert("Orbit", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK") {}
         } message: {
             Text(model.errorMessage ?? "")
         }
-    }
-}
-
-/// The main surface melts into the backdrop on its sidebar side instead of ending at a hard edge.
-struct MainSurface: View {
-    static let fadeWidth: CGFloat = 140
-    /// How far the fade starts under the sidebar, so its faint start has no visible line.
-    static let fadeOverlap: CGFloat = 60
-    static let contentInset: CGFloat = 16
-
-    var body: some View {
-        HStack(spacing: 0) {
-            LinearGradient(stops: [0, 0.12, 0.35, 0.62, 0.85, 1].enumerated().map { index, opacity in
-                Gradient.Stop(color: Theme.mainSurface.opacity(opacity), location: CGFloat(index) / 5)
-            }, startPoint: .leading, endPoint: .trailing)
-            .frame(width: Self.fadeWidth)
-            Theme.mainSurface
-        }
-        .padding(.leading, -Self.fadeOverlap)
-        .allowsHitTesting(false)
     }
 }
 
@@ -83,7 +61,7 @@ struct SidebarView: View {
 
             ForEach(SmartList.allCases) { SidebarItem(item: $0, list: $list, selectionSpace: selectionSpace) }
             Spacer()
-            AppearanceSwitch()
+            ThemePicker()
                 .padding(.bottom, 14)
         }
         .padding(.horizontal, 12)
@@ -160,36 +138,6 @@ struct OrbitMark: View {
             }
             .frame(width: size, height: size)
             .compositingGroup()
-        }
-    }
-}
-
-enum Appearance: String, CaseIterable {
-    case system, light, dark
-
-    var icon: String {
-        switch self {
-        case .system: "circle.lefthalf.filled"
-        case .light: "sun.max"
-        case .dark: "moon"
-        }
-    }
-
-    func apply() {
-        switch self {
-        case .system: NSApp.appearance = nil
-        case .light: NSApp.appearance = NSAppearance(named: .aqua)
-        case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
-        }
-    }
-}
-
-struct AppearanceSwitch: View {
-    @AppStorage("appearance") private var appearance: Appearance = .system
-
-    var body: some View {
-        Segmented(options: Appearance.allCases, selection: $appearance, name: \.rawValue.capitalized) { option in
-            Image(systemName: option.icon)
         }
     }
 }

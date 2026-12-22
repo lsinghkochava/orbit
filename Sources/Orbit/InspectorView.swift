@@ -57,7 +57,6 @@ struct InspectorView: View {
             .padding(20)
             .padding(.top, 12)
         }
-        .background(Theme.mainSurface)
         .id(todo.id)
         .onDisappear { model.saveText() }
     }

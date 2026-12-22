@@ -131,8 +131,8 @@ struct PopoverTrigger: View {
 }
 
 extension View {
-    /// Overdraws so the card colour also covers the popover's own rim and arrow.
-    func popoverSurface() -> some View { background(Theme.card.padding(-80)) }
+    /// Overdraws so the surface colour also covers the popover's own rim and arrow.
+    func popoverSurface() -> some View { background(Theme.surface.padding(-80)) }
 
     /// The system prompt ignores its colour on macOS and is too faint on white.
     func placeholder(_ text: String, visible: Bool) -> some View {
@@ -152,7 +152,6 @@ extension View {
 struct UndoNotice: View {
     let title: String
     let undo: () -> Void
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         HStack(spacing: 12) {
@@ -173,7 +172,7 @@ struct UndoNotice: View {
         .padding(.leading, 16)
         .padding(.trailing, 6)
         .padding(.vertical, 6)
-        .background(Capsule().fill(reduceTransparency ? AnyShapeStyle(Theme.card) : AnyShapeStyle(.regularMaterial)))
+        .background(Capsule().fill(Theme.surface))
         .overlay(Capsule().strokeBorder(Theme.border))
         .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
         .frame(maxWidth: 420)

@@ -259,7 +259,7 @@ struct CheckCircle: View {
                     .background(Circle().fill(todo.done ? Theme.success : .clear))
                 Image(systemName: "checkmark")
                     .font(.system(size: 9, weight: .heavy))
-                    .foregroundStyle(todo.done ? Theme.surfaceLowest : Theme.secondaryText)
+                    .foregroundStyle(todo.done ? Theme.onPrimary : Theme.secondaryText)
                     .scaleEffect(todo.done || hovered ? 1 : 0.2)
                     .opacity(todo.done ? 1 : (hovered ? 0.6 : 0))
                 SparkBurst(trigger: burst)
@@ -450,7 +450,6 @@ struct TodoCard: View {
             .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
             .background(shape.fill(Theme.card))
             .overlay(shape.strokeBorder(selected ? Theme.primary : (hovered ? Theme.borderStrong : Theme.border), lineWidth: selected ? 1.5 : 1))
-            .shadow(color: .black.opacity(hovered ? 0.1 : 0.04), radius: hovered ? 8 : 4, y: hovered ? 3 : 1)
         }
         .buttonStyle(SurfaceButtonStyle(shape: shape, pressedScale: 0.985, hoverFill: .clear))
         .accessibilityAddTraits(selected ? .isSelected : [])

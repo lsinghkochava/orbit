@@ -1,47 +1,67 @@
+import OrbitCore
 import SwiftUI
 
-/// Korus design tokens, ported from skwad-next's Theme.swift so Orbit looks like a sibling app.
-enum Theme {
-    private static func dynamic(light: String, dark: String, lightAlpha: CGFloat = 1, darkAlpha: CGFloat = 1,
-                                contrast: (light: String, dark: String)? = nil) -> Color {
-        Color(nsColor: NSColor(name: nil, dynamicProvider: { appearance in
-            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua, .vibrantLight, .vibrantDark]).map { [.darkAqua, .vibrantDark].contains($0) } ?? false
-            if let contrast, NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
-                return NSColor(Color(hex: isDark ? contrast.dark : contrast.light))
-            }
-            return NSColor(Color(hex: isDark ? dark : light)).withAlphaComponent(isDark ? darkAlpha : lightAlpha)
-        }))
+/// The picked theme and its colours. Views that read a `Theme` token redraw when it changes.
+@Observable
+final class ThemeStore {
+    static let shared = ThemeStore()
+    private static let key = "theme"
+    private static let blueHourStep: TimeInterval = 120
+
+    var theme: OrbitTheme {
+        didSet {
+            UserDefaults.standard.set(theme.rawValue, forKey: Self.key)
+            refresh()
+        }
+    }
+    private(set) var palette: Palette
+
+    static var minuteOfDay: Int {
+        let now = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        return (now.hour ?? 0) * 60 + (now.minute ?? 0)
     }
 
-    static let primary = dynamic(light: "#0B57D0", dark: "#8AB4F8")
-    static let onPrimary = dynamic(light: "#FFFFFF", dark: "#062E6F")
-    static let primaryContainer = dynamic(light: "#D3E3FD", dark: "#0842A0")
-    static let onPrimaryContainer = dynamic(light: "#041E49", dark: "#D3E3FD")
-    static let success = dynamic(light: "#079669", dark: "#5ED9A6")
-    static let warning = dynamic(light: "#A35200", dark: "#F5BE6E")
-    static let error = dynamic(light: "#B3261E", dark: "#FF9B8C")
+    private init() {
+        let defaults = UserDefaults.standard
+        let first: OrbitTheme = defaults.string(forKey: "appearance") == "light" ? .light : .midnight
+        let theme = defaults.string(forKey: Self.key).flatMap(OrbitTheme.init) ?? first
+        self.theme = theme
+        palette = theme.palette(minute: Self.minuteOfDay)
+        Timer.scheduledTimer(withTimeInterval: Self.blueHourStep, repeats: true) { [weak self] _ in
+            if self?.theme == .blueHour { self?.refresh() }
+        }
+    }
 
-    static let surfaceLowest = dynamic(light: "#FFFFFF", dark: "#131314")
-    static let surfaceLow = dynamic(light: "#F0F4F9", dark: "#1E1F20")
-    static let surfaceBase = dynamic(light: "#E9EEF6", dark: "#282A2C")
+    func refresh() {
+        palette = theme.palette(minute: Self.minuteOfDay)
+        NSApp.appearance = NSAppearance(named: palette.isLight ? .aqua : .darkAqua)
+    }
+}
 
-    static let primaryText = dynamic(light: "#1F1F1F", dark: "#E3E3E3")
-    static let secondaryText = dynamic(light: "#4A4E54", dark: "#B9BCC0", contrast: ("#2A2D31", "#E3E3E3"))
-    static let border = dynamic(light: "#D3D9E1", dark: "#36393D", contrast: ("#5C6066", "#9AA3AE"))
-    static let borderStrong = dynamic(light: "#9AA3AE", dark: "#5C6066")
+enum Theme {
+    private static var palette: Palette { ThemeStore.shared.palette }
+    private static var moreContrast: Bool { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
 
-    /// The main pane and the cards on it: tinted surface + white cards in light, near-black + lifted grey in dark.
-    static let mainSurface = dynamic(light: "#F6F8FB", dark: "#131314")
-    static let card = dynamic(light: "#FFFFFF", dark: "#202124")
+    static var primary: Color { Color(rgba: palette.accent) }
+    static var onPrimary: Color { palette.isLight ? .white : Color(rgba: palette.background | 0xFF) }
+    static var success: Color { Color(rgba: palette.success) }
+    static var warning: Color { Color(rgba: palette.warning) }
+    static var error: Color { Color(rgba: palette.error) }
 
-    static let backdropBase = dynamic(light: "#F8FAFD", dark: "#060708", lightAlpha: 0.65, darkAlpha: 0.97)
-    static let backdropGlow = dynamic(light: "#8AB4F8", dark: "#1D2E80", lightAlpha: 0.85, darkAlpha: 0.95)
+    static var primaryText: Color { Color(rgba: palette.text) }
+    static var secondaryText: Color { Color(rgba: moreContrast ? palette.text : palette.muted) }
+    static var border: Color { Color(rgba: moreContrast ? palette.faint : palette.border) }
+    static var borderStrong: Color { Color(rgba: palette.faint) }
 
-    static let selectionBackground = dynamic(light: "#1F1F1F", dark: "#FFFFFF", lightAlpha: 0.08, darkAlpha: 0.1)
-    static let hover = dynamic(light: "#1F1F1F", dark: "#FFFFFF", lightAlpha: 0.04, darkAlpha: 0.05)
+    /// Cards let the window's light through; a surface is solid, for what floats over other content.
+    static var card: Color { Color(rgba: palette.card) }
+    static var surface: Color { Color(rgba: palette.surface) }
+
+    static var selectionBackground: Color { Color(rgba: palette.selected) }
+    static var hover: Color { Color(rgba: palette.hover) }
     /// Sunken control background and the raised thumb on it.
-    static let track = dynamic(light: "#1F1F1F", dark: "#FFFFFF", lightAlpha: 0.06, darkAlpha: 0.08)
-    static let thumb = dynamic(light: "#FFFFFF", dark: "#4A4D52")
+    static var track: Color { Color(rgba: palette.track) }
+    static var thumb: Color { Color(rgba: palette.thumb) }
 
     static let radiusSmall: CGFloat = 4
     static let radiusMedium: CGFloat = 6
@@ -50,30 +70,45 @@ enum Theme {
 }
 
 extension Color {
-    init(hex: String) {
-        var rgb: UInt64 = 0
-        Scanner(string: hex.replacingOccurrences(of: "#", with: "")).scanHexInt64(&rgb)
-        self.init(red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255, blue: Double(rgb & 0xFF) / 255)
+    /// 0xRRGGBBAA
+    init(rgba: UInt32) {
+        let channel = { (shift: UInt32) in Double((rgba >> shift) & 0xFF) / 255 }
+        self.init(.sRGB, red: channel(24), green: channel(16), blue: channel(8), opacity: channel(0))
     }
 }
 
-/// Window backdrop: near-black with a Gemini-blue glow, over the behind-window blur.
-struct GlassBackdrop: View {
-    /// Horizontal glow center in points from the leading edge; nil centers it on the window.
-    var glowCenterX: CGFloat?
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+/// The window colour lit by the theme's light: from the left to half way, and faintly from the bottom.
+struct ThemeLight: View {
+    let palette: Palette
+    let solid: Bool
 
     var body: some View {
+        let light = Color(rgba: palette.light)
         GeometryReader { geo in
-            ZStack {
-                if reduceTransparency { Theme.mainSurface } else { BehindWindowBlur() }
-                Theme.backdropBase
-                EllipticalGradient(colors: [Theme.backdropGlow, Theme.backdropGlow.opacity(0.35), .clear],
-                                   center: UnitPoint(x: glowCenterX.map { $0 / max(geo.size.width, 1) } ?? 0.55, y: 0.55),
-                                   startRadiusFraction: 0, endRadiusFraction: 0.7)
-            }
+            Color(rgba: solid ? palette.background | 0xFF : palette.background)
+            LinearGradient(colors: [light, light.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                .frame(width: geo.size.width * 0.5)
+            LinearGradient(colors: [light.opacity(0.3), light.opacity(0)], startPoint: .bottom, endPoint: .top)
+                .frame(height: geo.size.height * 0.6)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+        }
+    }
+}
+
+/// Window backdrop. In full screen nothing is behind the window, so it turns solid there.
+struct ThemeBackdrop: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var fullScreen = false
+
+    var body: some View {
+        let solid = reduceTransparency || fullScreen
+        ZStack {
+            if !solid { BehindWindowBlur() }
+            ThemeLight(palette: ThemeStore.shared.palette, solid: solid)
         }
         .ignoresSafeArea()
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { _ in fullScreen = true }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in fullScreen = false }
     }
 }
 
