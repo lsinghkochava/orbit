@@ -320,7 +320,9 @@ struct Chips: View {
         HStack(spacing: 6) {
             if let dueText {
                 chip(icon: "calendar", text: dueText,
-                     color: model.isOverdue(todo) ? Theme.error : (isToday && !todo.done ? Theme.warning : Theme.secondaryText))
+                     color: model.isOverdue(todo) ? Theme.error : (isToday && !todo.done ? Theme.warning : Theme.secondaryText),
+                     truncates: true)
+                    .help(dueText)
             }
             if let minutes = todo.reminderMinutes, !todo.done {
                 chip(icon: "bell", text: Reminder.duration(minutes), color: Theme.primary, bounce: minutes)
@@ -331,7 +333,7 @@ struct Chips: View {
         }
     }
 
-    private func chip(icon: String, text: String, color: Color, bounce: Int = 0) -> some View {
+    private func chip(icon: String, text: String, color: Color, bounce: Int = 0, truncates: Bool = false) -> some View {
         HStack(spacing: 4) {
             Image(systemName: icon)
                 .symbolEffect(.wiggle, value: bounce)
@@ -339,7 +341,7 @@ struct Chips: View {
         }
         .font(.system(size: 11, weight: .medium))
         .lineLimit(1)
-        .fixedSize()
+        .fixedSize(horizontal: !truncates, vertical: true)
         .foregroundStyle(color)
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
@@ -379,7 +381,7 @@ struct TodoRow: View {
                         note
                     }
                     Spacer(minLength: 8)
-                    Chips(todo: todo, group: group)
+                    Chips(todo: todo, group: group).layoutPriority(1)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     TodoTitle(todo: todo).multilineTextAlignment(.leading)

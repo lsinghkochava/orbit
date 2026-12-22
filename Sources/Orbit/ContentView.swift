@@ -29,8 +29,7 @@ struct ContentView: View {
         }
         .animation(Motion.settle, value: model.selection == nil)
         .frame(minWidth: 820, minHeight: 520)
-        .background(GlassBackdrop(glowCenterX: Self.sidebarWidth / 2,
-                                  starWidth: Self.sidebarWidth + MainSurface.fadeWidth - MainSurface.fadeOverlap))
+        .background(GlassBackdrop(glowCenterX: Self.sidebarWidth / 2))
         .transaction { if reduceMotion, $0.animation != nil { $0.animation = Motion.reduced } }
         .onAppear { appearance.apply() }
         .onChange(of: undoManager, initial: true) { _, value in model.undoManager = value }

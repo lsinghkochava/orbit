@@ -27,7 +27,7 @@ Most to-do apps remind you once. Orbit's reminders *orbit back*: pick an interva
 - **Repeating reminders.** Every 15 min, 1 hr, 2 hr, 4 hr or any custom interval, or daily at a fixed time (say 10:00), until the to-do is done. Each notification has **Mark done** and **Stop reminding** actions.
 - **Due alerts.** A one-off notification at the due time, or at 9:00 on the day for date-only to-dos.
 - **Works while closed.** Reminders and alerts are scheduled with macOS, so they fire even when Orbit isn't running. Orbit opens at login by default (toggle in the Orbit menu).
-- **Light, dark or system** appearance, with a starfield backdrop and small, purposeful animations.
+- **Light, dark or system** appearance, with a blue glow backdrop and small, purposeful animations.
 - **Keyboard friendly.** <kbd>⌘N</kbd> focuses the add field and <kbd>Return</kbd> adds. Arrow keys move through the list, <kbd>Space</kbd> checks off, <kbd>Delete</kbd> removes, <kbd>Esc</kbd> closes the detail panel. <kbd>⌘1</kbd>–<kbd>⌘5</kbd> switch lists and <kbd>⇧⌘L</kbd> switches list and cards.
 - **Accessible.** Follows Reduce Motion, Reduce Transparency and Increase Contrast.
 

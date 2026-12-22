@@ -36,7 +36,6 @@ enum Theme {
 
     static let backdropBase = dynamic(light: "#F8FAFD", dark: "#060708", lightAlpha: 0.65, darkAlpha: 0.97)
     static let backdropGlow = dynamic(light: "#8AB4F8", dark: "#1D2E80", lightAlpha: 0.85, darkAlpha: 0.95)
-    static let starColor = dynamic(light: "#FFFFFF", dark: "#FFFFFF", lightAlpha: 0, darkAlpha: 0.9)
 
     static let selectionBackground = dynamic(light: "#1F1F1F", dark: "#FFFFFF", lightAlpha: 0.08, darkAlpha: 0.1)
     static let hover = dynamic(light: "#1F1F1F", dark: "#FFFFFF", lightAlpha: 0.04, darkAlpha: 0.05)
@@ -58,12 +57,10 @@ extension Color {
     }
 }
 
-/// Window backdrop: near-black with a Gemini-blue glow, over the behind-window blur, with a twinkling star field.
+/// Window backdrop: near-black with a Gemini-blue glow, over the behind-window blur.
 struct GlassBackdrop: View {
     /// Horizontal glow center in points from the leading edge; nil centers it on the window.
     var glowCenterX: CGFloat?
-    /// Stars past this x are hidden under the main surface, so they are never drawn.
-    var starWidth: CGFloat?
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
@@ -74,47 +71,9 @@ struct GlassBackdrop: View {
                 EllipticalGradient(colors: [Theme.backdropGlow, Theme.backdropGlow.opacity(0.35), .clear],
                                    center: UnitPoint(x: glowCenterX.map { $0 / max(geo.size.width, 1) } ?? 0.55, y: 0.55),
                                    startRadiusFraction: 0, endRadiusFraction: 0.7)
-                StarField(drawnWidth: starWidth)
             }
         }
         .ignoresSafeArea()
-    }
-}
-
-/// Seeded stars (stable across launches) that twinkle.
-struct StarField: View {
-    var drawnWidth: CGFloat?
-
-    struct Star {
-        let x, y, size, phase, speed: Double
-    }
-
-    static let stars: [Star] = {
-        var seed: UInt64 = 0x5EED_5CAD
-        func next() -> Double {
-            seed = seed &* 6364136223846793005 &+ 1442695040888963407
-            return Double(seed >> 11) / Double(1 << 53)
-        }
-        // The first 7 draws were the big sparkles; skipping them keeps every dot where it was.
-        return (0..<170).compactMap { index in
-            let star = Star(x: next(), y: next(), size: index < 7 ? 5 + next() * 6 : 0.5 + next() * 1.4,
-                            phase: next() * .pi * 2, speed: 0.4 + next() * 1.2)
-            return index < 7 ? nil : star
-        }
-    }()
-
-    var body: some View {
-        AmbientTimeline(framesPerSecond: 15) { time in
-            Canvas { canvas, size in
-                for star in Self.stars where star.x * size.width < drawnWidth ?? .infinity {
-                    let twinkle = 0.55 + 0.45 * sin(time * star.speed + star.phase)
-                    let center = CGPoint(x: star.x * size.width, y: star.y * size.height)
-                    canvas.opacity = 0.25 + 0.6 * twinkle
-                    canvas.fill(Path(ellipseIn: CGRect(x: center.x - star.size / 2, y: center.y - star.size / 2, width: star.size, height: star.size)), with: .color(Theme.starColor))
-                }
-            }
-        }
-        .allowsHitTesting(false)
     }
 }
 
