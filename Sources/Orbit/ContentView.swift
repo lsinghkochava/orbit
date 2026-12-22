@@ -135,43 +135,33 @@ private struct SidebarItem: View {
     }
 }
 
-/// The app mark: a planet, a tilted orbit and a check moon that circles it.
+/// The app mark: a thick O with a moon circling on it. Same shapes as scripts/render-icon.swift.
 struct OrbitMark: View {
     var size: CGFloat
     var period: Double = 9
 
     var body: some View {
         AmbientTimeline(framesPerSecond: 30) { time in
-            let angle = time / period * 2 * .pi - 0.6
-            let tilt = -24.0 * .pi / 180
-            let x = size / 2 * cos(angle), y = size * 0.19 * sin(angle)
-            let offset = CGSize(width: x * cos(tilt) - y * sin(tilt), height: x * sin(tilt) + y * cos(tilt))
-            let depth = sin(angle)
+            let angle = time / period * 2 * .pi - .pi / 4
+            let radius = size * 0.363
+            let offset = CGSize(width: radius * cos(angle), height: radius * sin(angle))
             ZStack {
-                ring(from: 0.5, to: 1, tilt: tilt)
-                if depth < 0 { moon.offset(offset) }
                 Circle()
-                    .fill(LinearGradient(colors: [Color(hex: "#8AB4F8"), Color(hex: "#0B57D0")], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: size * 0.55, height: size * 0.55)
-                ring(from: 0, to: 0.5, tilt: tilt)
-                if depth >= 0 { moon.offset(offset) }
+                    .stroke(Theme.primary, lineWidth: size * 0.159)
+                    .frame(width: radius * 2, height: radius * 2)
+                Circle()
+                    .fill(.black)
+                    .frame(width: size * 0.422, height: size * 0.422)
+                    .offset(offset)
+                    .blendMode(.destinationOut)
+                Circle()
+                    .fill(Theme.primaryText)
+                    .frame(width: size * 0.277, height: size * 0.277)
+                    .offset(offset)
             }
             .frame(width: size, height: size)
+            .compositingGroup()
         }
-    }
-
-    private func ring(from: CGFloat, to: CGFloat, tilt: Double) -> some View {
-        Ellipse()
-            .trim(from: from, to: to)
-            .stroke(Theme.secondaryText, style: StrokeStyle(lineWidth: max(1, size * 0.06), lineCap: .butt))
-            .frame(width: size, height: size * 0.38)
-            .rotationEffect(.radians(tilt))
-    }
-
-    private var moon: some View {
-        Circle()
-            .fill(Color(hex: "#5ED9A6"))
-            .frame(width: size * 0.26, height: size * 0.26)
     }
 }
 

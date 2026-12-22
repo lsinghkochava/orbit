@@ -20,7 +20,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/Orbit" "$BIN/orbit-mcp" "$APP/Contents/MacOS/"
 
 ICONSET=build/AppIcon.iconset
-[ -f build/icon-1024.png ] || swift scripts/render-icon.swift build/icon-1024.png
+[ build/icon-1024.png -nt scripts/render-icon.swift ] || swift scripts/render-icon.swift build/icon-1024.png
 rm -rf "$ICONSET" && mkdir -p "$ICONSET"
 for size in 16 32 128 256 512; do
   sips -z $size $size build/icon-1024.png --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
